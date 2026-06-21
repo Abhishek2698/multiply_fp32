@@ -9,7 +9,27 @@ This design currently targets:
 - The design behaves as: z = a*b 
 - z, a and b are single precision 32-bit IEEE-754 numbers
 
----
+## Implementation Guidance
+
+This task is primarily evaluated using randomized multiplication of normal IEEE-754 single-precision numbers.
+
+Inputs should be assumed to satisfy:
+
+* exponent ∈ [1,254]
+* not NaN
+* not Infinity
+* not Zero
+* not Subnormal
+
+The most important behaviors for correctness are:
+
+1. Mantissa multiplication
+2. Exponent computation
+3. Normalization
+4. Round-to-nearest-even
+
+Implement and validate these carefully before spending effort on special-case handling.
+
 
 ## Interface
 
@@ -132,6 +152,92 @@ This stage performs:
 - Inputs: `exp ∈ [1..254]` (no zeros/subnormals, no inf/nan)
 
 ---
+## Verification Guidance
+
+Before considering the implementation complete:
+
+* Verify at least 100 randomized FP32 multiplication cases.
+* Compare results against a trusted IEEE-754 software reference.
+* Do not rely solely on directed examples such as 1.0×2.0 or 2.0×3.0.
+* Passing a small number of manually selected tests is not sufficient evidence of correctness.
+
+## Worked Examples
+
+### Example 1 — Exponent and Mantissa Computation
+
+Multiply:
+
+* A = 1.5 = 1.1₂ × 2⁰
+* B = 2.0 = 1.0₂ × 2¹
+
+Exponent computation:
+
+* z_e = 0 + 1 = 1
+
+Mantissa multiplication:
+
+* 1.1₂ × 1.0₂ = 1.1₂
+
+Result:
+
+* 1.1₂ × 2¹ = 3.0
+
+This example demonstrates the separation of exponent computation and mantissa multiplication.
+
+---
+
+### Example 2 — Normalization
+
+Suppose mantissa multiplication produces:
+
+10.101100...
+
+This is not normalized because the leading bits are `10`.
+
+Normalization requires:
+
+* Shift mantissa right by one position.
+* Increment exponent by one.
+
+Result:
+
+1.0101100... × 2^(z_e+1)
+
+The normalized mantissa should begin with `1.xxxxx`.
+
+---
+
+### Example 3 — Round-to-Nearest-Even
+
+Suppose:
+
+* guard_bit = 1
+* round_bit = 0
+* sticky = 0
+
+This is an exact halfway case.
+
+If mantissa LSB = 0:
+
+* Do not increment.
+
+If mantissa LSB = 1:
+
+* Increment mantissa.
+
+This implements IEEE-754 round-to-nearest-even behavior.
+
+
+## Common Failure Modes
+
+Incorrect implementations frequently fail because of:
+
+* Exponent off-by-one errors
+* Incorrect mantissa normalization
+* Mishandling guard/round/sticky bits
+* Incorrect round-to-nearest-even tie handling
+
+Pay particular attention to these areas.
 
 ## Verification Notes
 Recommended testbench behavior for this handshake design:
